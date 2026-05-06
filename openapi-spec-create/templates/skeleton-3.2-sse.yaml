@@ -1,0 +1,261 @@
+openapi: 3.2.0
+
+info:
+  title: <API Title with SSE>
+  version: 0.1.0
+  summary: API with Server-Sent Events streaming
+  description: |
+    This API includes endpoints that stream real-time events using
+    Server-Sent Events (SSE) via the text/event-stream media type.
+  contact:
+    name: <Team Name>
+    email: <team@example.com>
+  license:
+    name: <License>
+    identifier: <SPDX>
+
+servers:
+  - url: https://api.example.com/v1
+    description: Production
+
+tags:
+  - name: events
+    description: Real-time event streaming
+    kind: resource
+  - name: <resource>
+    description: <Resource operations>
+    kind: resource
+
+security:
+  - bearerAuth: []
+
+paths:
+  # Standard REST endpoint (abbreviated — expand from skeleton-3.2.yaml)
+  /<resources>:
+    get:
+      operationId: list<Resources>
+      summary: List <resources>
+      tags:
+        - <resource>
+      responses:
+        '200':
+          description: List of <resources>
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/<Resource>'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+  # SSE streaming endpoint
+  /stream/events:
+    get:
+      operationId: streamEvents
+      summary: Subscribe to the real-time event stream
+      description: |
+        Opens a Server-Sent Events (SSE) connection and streams events as they occur.
+        The connection remains open until the client disconnects.
+
+        Reconnection: On disconnect, reconnect with `Last-Event-ID: <last-id>` header
+        to resume from where you left off.
+      tags:
+        - events
+      parameters:
+        - name: types
+          in: query
+          description: Filter to specific event types (comma-separated)
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - <resource>.created
+                - <resource>.updated
+                - <resource>.deleted
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SSE stream of events
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-cache
+            X-Accel-Buffering:
+              description: Disables nginx proxy buffering for streaming
+              schema:
+                type: string
+                const: "no"
+          content:
+            text/event-stream:
+              itemSchema:
+                $ref: '#/components/schemas/SseEvent'
+              examples:
+                resourceCreated:
+                  summary: Resource created event
+                  serializedValue: |
+                    event: <resource>.created
+                    id: evt_01HX9...
+                    data: {"id":"123","name":"Example"}
+
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT bearer token
+
+  schemas:
+    # Base SSE event envelope
+    SseEvent:
+      description: A Server-Sent Event. Discriminated by the `event` field.
+      oneOf:
+        - $ref: '#/components/schemas/<Resource>CreatedEvent'
+        - $ref: '#/components/schemas/<Resource>UpdatedEvent'
+        - $ref: '#/components/schemas/<Resource>DeletedEvent'
+        - $ref: '#/components/schemas/UnknownEvent'
+      discriminator:
+        propertyName: event
+        mapping:
+          <resource>.created: '#/components/schemas/<Resource>CreatedEvent'
+          <resource>.updated: '#/components/schemas/<Resource>UpdatedEvent'
+          <resource>.deleted: '#/components/schemas/<Resource>DeletedEvent'
+        defaultMapping:
+          $ref: '#/components/schemas/UnknownEvent'
+
+    # Typed event schemas
+    <Resource>CreatedEvent:
+      type: object
+      required: [event, id, data]
+      properties:
+        event:
+          type: string
+          const: <resource>.created
+        id:
+          type: string
+          description: Event ID for reconnect (Last-Event-ID)
+        data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/<Resource>'
+        retry:
+          type: integer
+          minimum: 0
+          description: Reconnect delay hint in milliseconds
+
+    <Resource>UpdatedEvent:
+      type: object
+      required: [event, id, data]
+      properties:
+        event:
+          type: string
+          const: <resource>.updated
+        id:
+          type: string
+        data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/<Resource>'
+
+    <Resource>DeletedEvent:
+      type: object
+      required: [event, id, data]
+      properties:
+        event:
+          type: string
+          const: <resource>.deleted
+        id:
+          type: string
+        data:
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+              description: ID of the deleted resource
+
+    UnknownEvent:
+      type: object
+      description: Catch-all for unknown or future event types
+      required: [data]
+      properties:
+        event:
+          type: string
+        id:
+          type: string
+        data:
+          type: string
+        retry:
+          type: integer
+          minimum: 0
+
+    # Domain schema
+    <Resource>:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+
+  responses:
+    Error:
+      description: Unexpected error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Forbidden:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'

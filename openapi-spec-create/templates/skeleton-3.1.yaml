@@ -1,0 +1,321 @@
+openapi: 3.1.2
+
+info:
+  title: <API Title>
+  version: 0.1.0
+  summary: <One-line description of what this API does>
+  description: |
+    <Multi-paragraph description of the API, its purpose, target audience,
+    authentication overview, and any important usage notes.>
+  contact:
+    name: <Team Name>
+    email: <team@example.com>
+    url: https://example.com/support
+  license:
+    name: <License Name>
+    identifier: <SPDX expression, e.g. Apache-2.0, MIT, Proprietary>
+
+servers:
+  - url: https://api.example.com/v1
+    description: Production
+  - url: https://staging-api.example.com/v1
+    description: Staging
+
+tags:
+  - name: <resource>
+    description: <Description of this resource group>
+
+security:
+  - bearerAuth: []
+
+paths:
+  /<resources>:
+    get:
+      operationId: list<Resources>
+      summary: List <resources>
+      description: Returns a paginated list of <resources>.
+      tags:
+        - <resource>
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of items to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Pagination cursor from the previous response
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Paginated list of <resources>
+          headers:
+            Link:
+              description: RFC 8288 pagination links (rel=next, rel=prev)
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/<Resource>'
+                  nextCursor:
+                    type: ["string", "null"]
+                    description: Cursor for the next page; null when no more pages
+              examples:
+                empty:
+                  summary: Empty result set
+                  value:
+                    items: []
+                    nextCursor: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+    post:
+      operationId: create<Resource>
+      summary: Create a <resource>
+      description: Creates a new <resource> and returns it.
+      tags:
+        - <resource>
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/<Resource>Create'
+            examples:
+              basic:
+                summary: Minimal create request
+                value: {}
+      responses:
+        '201':
+          description: <Resource> created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/<Resource>'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /<resources>/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Unique identifier of the <resource>
+        schema:
+          type: string
+          format: uuid
+          examples:
+            - 123e4567-e89b-12d3-a456-426614174000
+
+    get:
+      operationId: get<Resource>
+      summary: Get a <resource>
+      description: Returns a single <resource> by its ID.
+      tags:
+        - <resource>
+      responses:
+        '200':
+          description: The <resource>
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/<Resource>'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+
+    patch:
+      operationId: update<Resource>
+      summary: Update a <resource>
+      description: Partially updates a <resource>. Only provided fields are changed.
+      tags:
+        - <resource>
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/<Resource>Update'
+      responses:
+        '200':
+          description: Updated <resource>
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/<Resource>'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        default:
+          $ref: '#/components/responses/Error'
+
+    delete:
+      operationId: delete<Resource>
+      summary: Delete a <resource>
+      description: Permanently deletes a <resource>. This action cannot be undone.
+      tags:
+        - <resource>
+      responses:
+        '204':
+          description: <Resource> deleted successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT bearer token. Obtain a token from the /auth/token endpoint.
+        Include as: Authorization: Bearer <token>
+
+  schemas:
+    # Alphabetize all schema keys
+    <Resource>:
+      type: object
+      required:
+        - id
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier
+          examples:
+            - 123e4567-e89b-12d3-a456-426614174000
+        createdAt:
+          type: string
+          format: date-time
+          description: ISO 8601 creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: ISO 8601 last-updated timestamp
+
+    <Resource>Create:
+      type: object
+      required: []
+      properties: {}
+      description: Fields required to create a new <resource>
+
+    <Resource>Update:
+      type: object
+      properties: {}
+      description: Fields that can be updated on a <resource>
+
+    ProblemDetails:
+      type: object
+      description: RFC 9457 Problem Details for HTTP APIs
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI that identifies the problem type
+          examples:
+            - https://example.com/errors/not-found
+        title:
+          type: string
+          description: Short, human-readable summary (same for all occurrences of this type)
+        status:
+          type: integer
+          description: HTTP status code
+          examples:
+            - 404
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence
+        instance:
+          type: string
+          format: uri
+          description: URI identifying this specific occurrence
+
+  responses:
+    BadRequest:
+      description: Bad request — the request body or parameters are invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            validation:
+              summary: Validation error
+              value:
+                type: https://example.com/errors/validation
+                title: Validation Failed
+                status: 400
+                detail: "The 'email' field must be a valid email address"
+
+    Error:
+      description: Unexpected server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Forbidden:
+      description: Forbidden — the caller lacks permission to perform this action
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    NotFound:
+      description: Not found — the requested resource does not exist
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Unauthorized:
+      description: Unauthorized — authentication is required or has failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    UnprocessableEntity:
+      description: Unprocessable entity — semantically invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'

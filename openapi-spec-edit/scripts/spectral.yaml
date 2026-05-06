@@ -1,0 +1,68 @@
+extends: spectral:oas
+
+rules:
+  # Elevate operationId from warn to error — it is essential for SDK generation
+  operation-operationId:
+    severity: error
+
+  # In OAS 3.1+, $ref siblings are valid JSON Schema syntax (they're not errors)
+  # Disable this OAS 3.0-era rule to avoid false positives on 3.1/3.2 documents
+  no-$ref-siblings: off
+
+  # ── Custom rules ─────────────────────────────────────────────────────────────
+
+  # nullable: true is OAS 3.0 only; OAS 3.1+ uses type arrays like ["string","null"]
+  oas-no-nullable:
+    description: "'nullable: true' is an OAS 3.0 pattern; use type arrays in OAS 3.1+"
+    message: "Found 'nullable: true' — replace with 'type: [\"T\", \"null\"]' for OAS 3.1+ compliance"
+    severity: warn
+    given:
+      - "$.paths..[?(@.nullable == true)]"
+      - "$.components.schemas..[?(@.nullable == true)]"
+    then:
+      function: falsy
+
+  # Schema-level example (scalar) is deprecated; use JSON Schema examples (array)
+  oas-no-schema-example:
+    description: "Schema 'example' is deprecated in OAS 3.1+; use 'examples: [...]' array"
+    message: "Schema 'example' is deprecated — use JSON Schema 'examples: [...]' instead"
+    severity: hint
+    given:
+      - "$.components.schemas[*]"
+      - "$.components.schemas..properties[*]"
+    then:
+      field: example
+      function: falsy
+
+  # API key in query string is a security risk (appears in logs, history, Referer headers)
+  oas-apikey-not-in-query:
+    description: "API keys in query strings are exposed in server logs and browser history"
+    message: "Security scheme '{{property}}' uses apiKey with 'in: query' — prefer 'in: header'"
+    severity: warn
+    given: "$.components.securitySchemes[?(@.type == 'apiKey')]"
+    then:
+      field: in
+      function: pattern
+      functionOptions:
+        notMatch: "^query$"
+
+  # All server URLs should use HTTPS in production
+  oas-server-https:
+    description: "Servers should use HTTPS to protect data in transit"
+    message: "Server URL '{{value}}' uses HTTP — use HTTPS for production environments"
+    severity: warn
+    given: "$.servers[*].url"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "^http://"
+
+  # Every operation should have a description (not just a summary)
+  oas-operation-description:
+    description: "Operations should have a description in addition to a summary"
+    message: "Operation '{{path}}' is missing a description — add one with CommonMark"
+    severity: info
+    given: "$.paths.*[get,put,post,delete,options,head,patch,trace,query]"
+    then:
+      field: description
+      function: truthy

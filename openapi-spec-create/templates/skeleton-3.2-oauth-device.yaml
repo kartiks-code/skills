@@ -1,0 +1,192 @@
+openapi: 3.2.0
+
+info:
+  title: <API Title with Device Auth>
+  version: 0.1.0
+  summary: API with OAuth2 Device Authorization Flow
+  description: |
+    This API uses the OAuth 2.0 Device Authorization Grant (RFC 8628)
+    to authenticate devices with limited input capability (CLIs, IoT, smart TVs).
+  contact:
+    name: <Team Name>
+    email: <team@example.com>
+  license:
+    name: <License>
+    identifier: <SPDX>
+
+servers:
+  - url: https://api.example.com/v1
+    description: Production
+
+tags:
+  - name: <resource>
+    description: <Resource operations>
+    kind: resource
+
+security:
+  - deviceAuth:
+      - read
+      - write
+
+paths:
+  /<resources>:
+    get:
+      operationId: list<Resources>
+      summary: List <resources>
+      description: Returns a list of <resources> accessible by the authenticated device.
+      tags:
+        - <resource>
+      security:
+        - deviceAuth:
+            - read
+      responses:
+        '200':
+          description: List of <resources>
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/<Resource>'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+    post:
+      operationId: create<Resource>
+      summary: Create a <resource>
+      tags:
+        - <resource>
+      security:
+        - deviceAuth:
+            - write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/<Resource>Create'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/<Resource>'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    deviceAuth:
+      type: oauth2
+      description: |
+        OAuth 2.0 Device Authorization Grant (RFC 8628).
+        
+        Flow for devices with limited input:
+        1. POST to the device authorization endpoint to get a `device_code` and `user_code`
+        2. Direct the user to the `verification_uri` and enter the `user_code`
+        3. Poll the token endpoint with the `device_code` until the user approves
+        4. Use the obtained access token as a Bearer token
+      flows:
+        deviceAuthorization:
+          deviceAuthorizationUrl: https://auth.example.com/oauth2/device/authorize
+          tokenUrl: https://auth.example.com/oauth2/token
+          scopes:
+            read: Read access to resources
+            write: Write access to resources
+            admin: Administrative access
+
+    # Optional: also support client credentials for service-to-service
+    clientCredentials:
+      type: oauth2
+      description: OAuth 2.0 Client Credentials for machine-to-machine authentication
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.example.com/oauth2/token
+          scopes:
+            read: Read access to resources
+            write: Write access to resources
+
+  schemas:
+    <Resource>:
+      type: object
+      required:
+        - id
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier
+        createdAt:
+          type: string
+          format: date-time
+          description: Creation timestamp
+
+    <Resource>Create:
+      type: object
+      required: []
+      properties: {}
+
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Error:
+      description: Unexpected error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    Unauthorized:
+      description: Unauthorized — token missing, expired, or insufficient scopes
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            deviceCodeExpired:
+              summary: Device code expired
+              value:
+                type: https://example.com/errors/device-code-expired
+                title: Device Code Expired
+                status: 401
+                detail: The device code has expired. Start the authorization flow again.
+            insufficientScopes:
+              summary: Insufficient OAuth scopes
+              value:
+                type: https://example.com/errors/insufficient-scopes
+                title: Insufficient Scopes
+                status: 401
+                detail: "The access token does not have the required scope: write"
